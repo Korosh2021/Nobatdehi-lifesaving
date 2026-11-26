@@ -4,13 +4,16 @@ require __DIR__ . '/lib.php';
 require_installed('setup.php');
 app_config();
 security_headers();
-$title = get_settings()['title'];
+$settings = get_settings();
+$title = $settings['title'];
 ?><!doctype html>
 <html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($title) ?> | رزرو نوبت</title>
+<meta name="description" content="رزرو نوبت آنلاین <?= h($title) ?>">
+<meta name="theme-color" content="#0B6E78">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -18,6 +21,8 @@ $title = get_settings()['title'];
   <header class="top">
     <div class="brand"><b id="brandName"><?= h($title) ?></b><small>رزرو نوبت آنلاین</small></div>
   </header>
+
+  <div id="notice" class="notice" role="status"<?= ($settings['notice_on'] && $settings['notice'] !== '') ? '' : ' hidden' ?>><?= h((string) $settings['notice']) ?></div>
 
   <div class="grid">
     <div class="steps">
@@ -38,6 +43,11 @@ $title = get_settings()['title'];
 
     <aside class="ticketCol">
       <div id="ticket"></div>
+      <section class="card contact">
+        <h3>تماس با هیات</h3>
+        <p class="hint">برای راهنمایی بیشتر یا تغییر نوبت با ما تماس بگیرید.</p>
+        <?php if (trim((string) $settings['phone']) !== ''): ?><a class="btn block" style="margin-top:12px" href="<?= h(tel_href($settings['phone'])) ?>">📞 <span dir="ltr"><?= h(digits_fa($settings['phone'])) ?></span></a><?php endif; ?>
+      </section>
       <section class="card lookup">
         <h3>پیگیری یا لغو نوبت</h3>
         <p class="hint">کد پیگیری و کد ملی خود را وارد کنید.</p>
@@ -52,6 +62,7 @@ $title = get_settings()['title'];
       </section>
     </aside>
   </div>
+<?= contact_footer($settings) ?>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="assets/common.js"></script>

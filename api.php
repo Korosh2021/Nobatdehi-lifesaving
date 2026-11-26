@@ -26,7 +26,11 @@ try {
                 }
                 $out[] = ['d' => $d, 'free' => $free];
             }
-            json_out(['title' => $s['title'], 'days' => $out]);
+            json_out([
+                'title' => $s['title'], 'days' => $out,
+                'notice' => $s['notice_on'] ? $s['notice'] : '',
+                'phone' => $s['phone'], 'website' => $s['website'],
+            ]);
         }
 
         case 'times': {
@@ -62,7 +66,7 @@ try {
             }
 
             $pdo = db();
-            $st = $pdo->prepare('SELECT COUNT(*) c FROM bookings WHERE ip = ? AND created_at > ?');
+            $st = $pdo->prepare('SELECT COUNT(*) c FROM bookings WHERE ip = ? AND source = "web" AND created_at > ?');
             $st->execute([client_ip(), time() - 3600]);
             if ((int) $st->fetch()['c'] >= 5) fail('تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.', 429);
 
@@ -70,26 +74,9 @@ try {
             $st->execute([$nid, date('Y-m-d')]);
             if ((int) $st->fetch()['c'] >= 3) fail('با این کد ملی سه نوبت فعال دارید. ابتدا یکی را لغو کنید.', 409);
 
-            $taken = taken_map($d, $d);
-            $free = array_values(array_filter(bookable_times($s, $d), fn($x) => !isset($taken[$d . '|' . $x])));
-            if (!$free) fail('ظرفیت این روز پر شده است. روز دیگری انتخاب کنید.', 409);
-
-            // take the first free numbered place; the UNIQUE (d, t) key guards against races
-            foreach ($free as $t) {
-                for ($try = 0; $try < 5; $try++) {
-                    $code = (string) random_int(100000, 999999);
-                    try {
-                        $pdo->prepare('INSERT INTO bookings (d, t, first, last, nid, phone, code, ip, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-                            ->execute([$d, $t, $first, $last, $nid, $phone, $code, client_ip(), time()]);
-                        json_out(['ok' => true, 'code' => $code, 'd' => $d, 'n' => (int) $t, 'first' => $first, 'last' => $last]);
-                    } catch (PDOException $e) {
-                        $msg = $e->getMessage();
-                        if (strpos($msg, 'bookings.d') !== false) continue 2;
-                        if (strpos($msg, 'bookings.code') === false) throw $e;
-                    }
-                }
-            }
-            fail('ظرفیت این روز همین حالا پر شد. روز دیگری انتخاب کنید.', 409);
+            $r = insert_booking($d, $first, $last, $nid, $phone, '', client_ip());
+            if (!$r) fail('ظرفیت این روز پر شده است. روز دیگری انتخاب کنید.', 409);
+            json_out(['ok' => true, 'code' => $r['code'], 'd' => $d, 'n' => (int) $r['t'], 'first' => $first, 'last' => $last]);
         }
 
         case 'lookup':
@@ -98,6 +85,7 @@ try {
             $in = input();
             $code = preg_replace('/\D/', '', digits_en((string) ($in['code'] ?? '')));
             $nid = preg_replace('/\D/', '', digits_en((string) ($in['nid'] ?? '')));
+            if (!valid_nid($nid)) fail('نوبتی با این کد پیگیری و کد ملی پیدا نشد.', 404);
             $pdo = db();
             $st = $pdo->prepare('SELECT id, d, CAST(t AS INTEGER) AS n, first, last, code, status FROM bookings WHERE code = ? AND nid = ?');
             $st->execute([$code, $nid]);

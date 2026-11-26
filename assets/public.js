@@ -1,5 +1,6 @@
 (function () {
   var $ = C.$, h = C.h, toFa = C.toFa, toEn = C.toEn;
+  var info = { title: '', phone: '' };
   var days = [], times = null, selDate = null, selTime = null, lastDone = null, busy = false, loadFail = false;
 
   function vals() {
@@ -33,7 +34,9 @@
   function loadDays() {
     return C.api('api.php?a=init').then(function (j) {
       days = j.days; loadFail = false;
-      if (j.title) $('#brandName').textContent = j.title;
+      if (j.title) { $('#brandName').textContent = j.title; info.title = j.title; }
+      info.phone = j.phone || '';
+      var nt = $('#notice'); nt.textContent = j.notice || ''; nt.hidden = !j.notice;
       var cur = days.filter(function (x) { return x.d === selDate && x.free > 0; })[0];
       if (!cur) { var f = days.filter(function (x) { return x.free > 0; })[0] || days[0]; selDate = f ? f.d : null; selTime = null; }
     }).catch(function () { loadFail = true; });
@@ -64,7 +67,10 @@
           h('dt', null, 'به نام'), h('dd', null, lastDone.first + ' ' + lastDone.last),
           h('dt', null, 'کد پیگیری'), h('dd', { class: 'code' }, toFa(lastDone.code))),
         h('p', { class: 'hint', style: 'margin-top:10px' }, 'کد پیگیری را نگه دارید. برای لغو نوبت لازم است.'),
-        h('button', { class: 'btn block', type: 'button', onclick: function () { lastDone = null; renderTicket(); } }, 'ثبت نوبت دیگر')));
+        h('div', { class: 'row noprint', style: 'margin-top:12px' },
+          h('button', { class: 'btn', type: 'button', onclick: function () { downloadIcs(lastDone); } }, 'افزودن به تقویم'),
+          h('button', { class: 'btn', type: 'button', onclick: function () { window.print(); } }, 'چاپ نوبت')),
+        h('button', { class: 'btn block noprint', type: 'button', onclick: function () { lastDone = null; renderTicket(); } }, 'ثبت نوبت دیگر')));
       return;
     }
     var v = vals(), nm = (v.first + ' ' + v.last).trim();
@@ -77,6 +83,25 @@
         h('dt', null, 'کد ملی'), h('dd', null, v.nid ? toFa(v.nid) : '—'),
         h('dt', null, 'تماس'), h('dd', null, v.phone ? toFa(v.phone) : '—')),
       h('button', { class: 'btn primary block', type: 'button', disabled: busy || !selDate, onclick: submit }, busy ? 'در حال ثبت…' : 'ثبت نوبت')));
+  }
+
+  /* calendar file: an all-day event on the booking date (works with Google / Apple / Outlook calendars) */
+  function downloadIcs(b) {
+    var ymd = b.d.replace(/-/g, '');
+    var nx = C.fromKey(b.d); nx.setDate(nx.getDate() + 1);
+    var end = nx.getFullYear() + C.pad(nx.getMonth() + 1) + C.pad(nx.getDate());
+    var esc = function (t) { return String(t).replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n'); };
+    var lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//nobat//FA//EN', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+      'UID:' + b.code + '-' + ymd + '@nobat', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''),
+      'DTSTART;VALUE=DATE:' + ymd, 'DTEND;VALUE=DATE:' + end,
+      'SUMMARY:' + esc('نوبت شمارهٔ ' + b.n + ' - ' + (info.title || 'نوبت')),
+      'DESCRIPTION:' + esc('کد پیگیری: ' + b.code + (info.phone ? ' | تلفن: ' + info.phone : '')),
+      'END:VEVENT', 'END:VCALENDAR'];
+    var blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'nobat-' + b.code + '.ics';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
 
   function submit() {
